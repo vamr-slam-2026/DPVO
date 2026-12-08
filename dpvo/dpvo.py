@@ -83,6 +83,13 @@ class DPVO:
         # (name, ...). None (default): nothing is recorded or computed.
         self.vamr_log = None
 
+    def _vamr_loop_pairs(self, lii, ljj):
+        """ vamr instrumentation: unique (old frame, new frame) counter pairs of loop edges """
+        if lii.numel() == 0:
+            return []
+        pairs = torch.stack((self.ix[lii], ljj), dim=1).unique(dim=0).cpu().numpy()
+        return [(int(self.pg.tstamps_[a]), int(self.pg.tstamps_[b])) for a, b in pairs]
+
     def load_long_term_loop_closure(self):
         try:
             from .loop_closure.long_term import LongTermLoopClosure
@@ -180,7 +187,10 @@ class DPVO:
             self.long_term_lc.terminate(self.n)
 
         if self.cfg.LOOP_CLOSURE:
-            self.append_factors(*self.pg.edges_loop())
+            lii, ljj = self.pg.edges_loop()
+            if self.vamr_log is not None:
+                self.vamr_log.append(("loop_edges", "terminate", self._vamr_loop_pairs(lii, ljj)))
+            self.append_factors(lii, ljj)
 
         for _ in range(12):
             self.ran_global_ba[self.n] = False
@@ -333,6 +343,8 @@ class DPVO:
         fastba.BA(self.poses, self.patches, self.intrinsics,
             full_target, full_weight, lmbda, full_ii, full_jj, full_kk, t0, self.n, M=self.M, iterations=2, eff_impl=True)
         self.ran_global_ba[self.n] = True
+        if self.vamr_log is not None:
+            self.vamr_log.append(("global_ba", self.counter - 1, int(full_ii.numel())))
 
     def update(self):
         with Timer("other", enabled=self.enable_timing):
@@ -464,6 +476,8 @@ class DPVO:
                 lii, ljj = self.pg.edges_loop()
                 if lii.numel() > 0:
                     self.last_global_ba = self.n
+                    if self.vamr_log is not None:
+                        self.vamr_log.append(("loop_edges", self.counter - 1, self._vamr_loop_pairs(lii, ljj)))
                     self.append_factors(lii, ljj)
 
         # Add forward and backward factors
