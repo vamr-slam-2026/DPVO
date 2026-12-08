@@ -79,6 +79,10 @@ class DPVO:
         if viz:
             self.start_viewer()
 
+        # vamr instrumentation: a runner sets this to a list to receive read-only records
+        # (name, ...). None (default): nothing is recorded or computed.
+        self.vamr_log = None
+
     def load_long_term_loop_closure(self):
         try:
             from .loop_closure.long_term import LongTermLoopClosure
@@ -439,7 +443,10 @@ class DPVO:
 
         self.counter += 1        
         if self.n > 0 and not self.is_initialized:
-            if self.motion_probe() < 2.0:
+            probe = self.motion_probe()
+            if self.vamr_log is not None:
+                self.vamr_log.append(("motion_probe", self.counter - 1, float(probe)))
+            if probe < 2.0:
                 self.pg.delta[self.counter - 1] = (self.counter - 2, Id[0])
                 return
 
