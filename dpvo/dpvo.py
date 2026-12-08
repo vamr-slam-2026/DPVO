@@ -272,11 +272,16 @@ class DPVO:
         i = self.n - self.cfg.KEYFRAME_INDEX - 1
         j = self.n - self.cfg.KEYFRAME_INDEX + 1
         m = self.motionmag(i, j) + self.motionmag(j, i)
+        if self.vamr_log is not None:
+            # candidate frame k = n - KEYFRAME_INDEX, as its frame counter
+            self.vamr_log.append(("motion_mag", int(self.pg.tstamps_[self.n - self.cfg.KEYFRAME_INDEX]), m / 2))
  
         if m / 2 < self.cfg.KEYFRAME_THRESH:
             k = self.n - self.cfg.KEYFRAME_INDEX
             t0 = self.pg.tstamps_[k-1]
             t1 = self.pg.tstamps_[k]
+            if self.vamr_log is not None:
+                self.vamr_log.append(("kf_removed", int(t1), int(t0)))
 
             dP = SE3(self.pg.poses_[k]) * SE3(self.pg.poses_[k-1]).inv()
             self.pg.delta[t1] = (t0, dP)
